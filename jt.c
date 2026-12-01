@@ -47,7 +47,8 @@ char *help = ""
 "Options:\n"
 "  e\t\topen database in editor.\n\n"
 
-"  a <arg>\tdump all data. arg is number of records to show and is optional. arg=0 prints everything.\n\n"
+"  a <arg>\tdump all data. arg is number of records to show and is optional. arg=0 prints everything.\n"
+"  i\t\tprint quick info.\n\n"
 
 "  g <arg>\tprint graph. arg is number of days to show and is optional. arg=0 prints everything.\n"
 "  h\t\tprint heatmap.\n\n"
@@ -157,8 +158,9 @@ void database_line_validate (char *buf, int line_num)
 
 		i++;
 		continue;
+
+		char error[128];
 		error:
-			char error[128];
 			sprintf(error, "this line in database is fucked up: %d", line_num);
 			kys(error);
 	}
@@ -343,12 +345,15 @@ uint8_t compare_dates (struct tm *date1, struct tm *date2)
 	return 0;
 }
 
-void print_all_data (Header *header, int max)
+// void print_all_data (Header *header, int max)
+void print_all_data (Header *header)
 {
-	if (max > header->record_number || max == 0) max = header->record_number;
+	// if (max > header->record_number || max == 0) max = header->record_number;
 
-	puts("ALL RECORDS:");
-	for (int i = 0; i < max; i++) {
+	// puts("ALL RECORDS:");
+	puts("RECORDS:");
+	// for (int i = 0; i < max; i++) {
+	for (int i = 0; i < header->record_number; i++) {
 		printf("[record: %d]\ndate\t%d-%02d-%02d\ntag\t\"%s\"\ntime\t%.2f hours\n\n",
 			i + 1, 
 			header->records[i].tmdate.tm_year + 1900,
@@ -357,8 +362,9 @@ void print_all_data (Header *header, int max)
 			header->records[i].tag, (float)header->records[i].time / 3600
 		);
 	}
-	if (header->record_number - max > 0) printf("... and %d more\n\n", header->record_number - max);
-	puts("ALL TAGS:");
+	// if (header->record_number - max > 0) printf("... and %d more\n\n", header->record_number - max);
+	// puts("ALL TAGS:");
+	puts("TAGS:");
 	for (int i = 0; i < header->unique_tags_number; i++) {
 		if (strcmp(header->unique_tags[i].tag, ""))
 			printf("[tag: %d] %s %d\n",
@@ -370,7 +376,8 @@ void print_all_data (Header *header, int max)
 			printf("[tag: %d] (no tag) %d\n", i + 1, header->unique_tags[i].tag_number);
 	}
 	printf("\n");
-	puts("ALL DAYS:");
+	// puts("ALL DAYS:");
+	puts("DAYS:");
 	for (int i = 0; i < header->date_number; i++) {
 			printf("[date: %d]\ndate\t\t%d-%02d-%02d\ntotal time\t%.2fh (%d mins)\nfirst index\t%d\nrec number\t%d\ntags\t\t", i + 1,
 				header->dates[i].tmdate.tm_year + 1900,
@@ -386,7 +393,8 @@ void print_all_data (Header *header, int max)
 			}
 			printf("\n\n");
 	}
-	puts("MISC DATA:");
+	// puts("MISC DATA:");
+	puts("MISC:");
 	{
 		time_t today = time(NULL);
 		printf("today is: %s", ctime(&today));
@@ -403,12 +411,15 @@ void print_all_data (Header *header, int max)
 // #define BAR_LEN 14
 // #define BAR_LEN 24
 #define BAR_LEN 32
-void mkbar (char *bar, char* color, int time, int highest_time)
+void make_bar (char *bar, char* color, int time, int highest_time)
 {
-
-	time = highest_time - (highest_time - time);
+	time = highest_time - (highest_time - time); // i don't remember wtf is this
 	if (highest_time) time = time / (highest_time / BAR_LEN); // testing for stupid edge case when only days with zero time are provided
 	else strncpy(color, "\x1B[38;2;255;204;229m", 30); // light pink
+
+	// float ftime = (float)highest_time - (float)(highest_time - time);
+	// if (highest_time) ftime = (float)time / (float)(highest_time / BAR_LEN); // testing for stupid edge case when only days with zero time are provided
+	// else strncpy(color, "\x1B[38;2;255;204;229m", 30); // light pink
 
 	if (time < BAR_LEN / 4) 			strncpy(color, "\x1B[38;2;255;204;229m", 30); // light pink
 	else if (time <= BAR_LEN / 3) 	strncpy(color, "\x1B[38;2;255;153;204m", 30);
@@ -418,7 +429,7 @@ void mkbar (char *bar, char* color, int time, int highest_time)
 	// else 						strncpy(color, "\x1B[38;2;204;0;102m", 30); // dark pink
 	else 						strncpy(color, "\x1B[38;2;190;0;90m", 30); // dark pink
 
-	for (int i = 0; i < time; i++) {
+	for (int i = 0; i < time && i < BAR_LEN; i++) {
 		bar[i] = '@';
 	}
 	for (int i = time; i < BAR_LEN; i++) {
@@ -440,11 +451,12 @@ void print_graph (Header *header, int max)
 		if (header->dates[i].total_time > highest_time)
 			highest_time = header->dates[i].total_time;
 	}
+
 	for (int i = 0; i < max; i++) {
 		// char bar[15] = {"-"};
 		char bar[BAR_LEN + 1] = {"-"};
 		char color[30] = {0};
-		mkbar(bar, color, header->dates[i].total_time, highest_time);
+		make_bar(bar, color, header->dates[i].total_time, highest_time);
 		printf("#%d\t|%d-%02d-%02d|%s%s%s|%05.2fh (%d mins)\n",
 			i + 1,
 			header->dates[i].tmdate.tm_year + 1900,
@@ -582,7 +594,51 @@ void print_heatmap (Header *header)
 	// printf("ああああああああああああああああああああああああああああああああ\n");
 }
 
-void database_input_from_user ();
+void print_quick_info (Header *header)
+{
+	time_t tmp = time(NULL);
+	struct tm *tm = localtime(&tmp);
+
+	time_t time_today = 0;
+	if (header->date_number != 0) { 
+		if (tm->tm_yday == header->dates[0].tmdate.tm_yday && tm->tm_year == header->dates[0].tmdate.tm_year)
+			time_today = header->dates[0].total_time;
+	}
+
+	time_t time_last_week = 0;
+	{
+		int max = 7;
+		if (header->date_number < 7) max = header->date_number;
+		for (int i = 0; i < max; i++) {
+
+			time_t t = mktime(&header->dates[i].tmdate);
+			if (difftime(tmp, t) > max * 86400) break;
+
+			time_last_week += header->dates[i].total_time;
+		}
+	}
+
+	time_t time_last_month = 0;
+	{
+		int max = 30;
+		if (header->date_number < 30) max = header->date_number;
+		for (int i = 0; i < max; i++) {
+
+			time_t t = mktime(&header->dates[i].tmdate);
+			if (difftime(tmp, t) > max * 86400) break;
+
+			time_last_month += header->dates[i].total_time;
+		}
+	}
+
+	printf("total time\t%.02fh (%d minutes)\n", (float)header->total_time / 3600, header->total_time / 60);
+	printf("time today\t%.02fh (%ld minutes)\n", (float)time_today / 3600, time_today / 60);
+	printf("time last week\t%.02fh (%ld minutes)\n", (float)time_last_week / 3600, time_last_week / 60);
+	printf("time last month\t%.02fh (%ld minutes)\n", (float)time_last_month / 3600, time_last_month / 60);
+	printf("num. of records\t%d\n", header->record_number);
+	printf("streak\t\t%d\n", header->c_streak);
+	printf("highest streak\t%d\n", header->h_streak);
+}
 
 int32_t main (int32_t argc, char *argv[])
 {
@@ -598,6 +654,7 @@ int32_t main (int32_t argc, char *argv[])
 	if (fpath == NULL) { puts("JT_PATH is not set."); return 1; }
 	if (editor == NULL) { puts("JT_EDITOR is not set."); return 1; }
 	FILE *f = fopen(fpath, "r");
+	if (f == NULL) { kys("db file wasn't found."); };
 	char editor_command[256];
 	sprintf(editor_command, "%s %s", editor, fpath);
 
@@ -611,8 +668,10 @@ int32_t main (int32_t argc, char *argv[])
 	if (argc > 1) {
 		if (!strcmp(argv[1], "e")) { system(editor_command); }
 		else if (!strcmp(argv[1], "g")) { print_graph(&header, arg); }
-		else if (!strcmp(argv[1], "a")) { print_all_data(&header, arg); }
+		// else if (!strcmp(argv[1], "a")) { print_all_data(&header, arg); }
+		else if (!strcmp(argv[1], "a")) { print_all_data(&header); }
 		else if (!strcmp(argv[1], "q")) { puts("query | TBD"); } // TBD
+		else if (!strcmp(argv[1], "i")) { print_quick_info(&header); }
 		else if (!strcmp(argv[1], "h")) { print_heatmap(&header); }
 		else if (!strcmp(argv[1], "H")) { puts(help); }
 		else { puts("option not found."); }
