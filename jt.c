@@ -45,13 +45,14 @@ typedef struct {
 
 char *help = ""
 "Options:\n"
-"  e\t\topen database in editor.\n\n"
+"  e\t\topen database in editor.\n"
+"  c\t\tuse cat command on the database.\n\n"
 
-"  a <arg>\tdump all data. arg is number of records to show and is optional. arg=0 prints everything.\n"
+"  a <arg>\tdump all data\n"
 "  i\t\tprint quick info.\n\n"
 
-"  g <arg>\tprint graph. arg is number of days to show and is optional. arg=0 prints everything.\n"
-"  h\t\tprint heatmap.\n\n"
+"  g <arg>\tprint graph. arg is number of days to show and is optional. arg=0 prints everything. by default 10 days are shown.\n"
+"  h <arg>\tprint heatmap. arg is number of previous years to show and is optional. arg=0 prints last year.\n\n"
 
 "  q\t\tlook up by tag name. (doesn't work yet)\n\n"
 
@@ -417,10 +418,6 @@ void make_bar (char *bar, char* color, int time, int highest_time)
 	if (highest_time) time = time / (highest_time / BAR_LEN); // testing for stupid edge case when only days with zero time are provided
 	else strncpy(color, "\x1B[38;2;255;204;229m", 30); // light pink
 
-	// float ftime = (float)highest_time - (float)(highest_time - time);
-	// if (highest_time) ftime = (float)time / (float)(highest_time / BAR_LEN); // testing for stupid edge case when only days with zero time are provided
-	// else strncpy(color, "\x1B[38;2;255;204;229m", 30); // light pink
-
 	if (time < BAR_LEN / 4) 			strncpy(color, "\x1B[38;2;255;204;229m", 30); // light pink
 	else if (time <= BAR_LEN / 3) 	strncpy(color, "\x1B[38;2;255;153;204m", 30);
 	else if (time <= BAR_LEN / 2) 	strncpy(color, "\x1B[38;2;255;102;178m", 30);
@@ -503,9 +500,10 @@ void heatmap_cell_color (char* color, int time, int highest_time)
 	else								strncpy(color, "\x1B[38;2;190;0;90m", 30); // dark pink
 }
 
-void print_heatmap (Header *header)
+void print_heatmap (Header *header, int max)
 {
 	// if (max > header->date_number || max == 0) max = header->date_number;
+	if (max == 0) max = 1;
 
 	int highest_time = 0;
 	char *reset = "\x1B[m";
@@ -518,72 +516,86 @@ void print_heatmap (Header *header)
 	time_t tmp = time(NULL);
 	struct tm *today = localtime(&tmp); // get current year
 
-	int year_starts = 0;
-	int year_ends = 0;
-	{
-		int y = today->tm_year + 1900;
+	// int year_starts[max] = {0};
+	// int year_ends[max] = {0};
+	int year_starts[max];
+	int year_ends[max];
+
+	memset(year_starts, 0, sizeof(int) * max); // very important!!! i love c!!!
+	memset(year_ends, 0, sizeof(int) * max);
+
+	for (int i = 0; i < max; i++) {
+
+		// int y = today->tm_year + 1900;
+		int y = today->tm_year + 1900 - i;
 		int m = 1;
 		int d = 1;
-		if (is_leap_year(y)) year_ends++;
-		year_starts = (d += m < 3 ? y-- : y - 2, 23*m/9 + d + 4 + y/4- y/100 + y/400)%7; // found this on stackoverflow 
+		if (is_leap_year(y)) year_ends[i]++;
+		year_starts[i] = (d += m < 3 ? y-- : y - 2, 23*m/9 + d + 4 + y/4- y/100 + y/400)%7; // found this on stackoverflow 
 		// actually fucking works XDDDDDD
 
-		year_ends += year_starts + 365;
+		if (year_starts[i] == 0) year_starts[i] = 7; // lol, lmao even level fix 
+
+		year_ends[i] += year_starts[i] + 365;
 	}
 
 	// printf("ああああああああああああああああああああああああああああああああ\n");
-	// printf("                     SHOWING LAST YEAR\n");
 	// printf("                           %d\n", today->tm_year + 1900);
-	printf("========================== %d ==========================\n", today->tm_year + 1900);
-	// printf("ああああああああああああああああああああああああああああああああ\n");
-	for (int i = 0; i < 7; i++) {
-		for (int j = 0; j < 53; j++) {
 
-			char color[30] = {0};
-			char cell = ' ';
-			int day_index = (i + j) + (j * 6);
+ 	for (int yc = 0; yc < max; yc++) { // yc = year counter
 
-			struct tm cur_day = (struct tm) {
-				.tm_year = today->tm_year,
-				.tm_yday = day_index - year_starts + 1,
-			};
+ 		// printf("yc %d year starts %d\n", yc, year_starts[yc]); // debug
+ 		// printf("yc %d year ends %d\n", yc, year_ends[yc]); // debug
 
-			// int x = 0; // WTF HAPPENED 
-			int x = date_check_if_exists(header, &cur_day);
-			// if (int x = date_check_if_exists(header, &cur_day)) { // this compiled just fine under c99 flag before btw
-			if (x) {
-				heatmap_cell_color(color, header->dates[x - 1].total_time, highest_time);
-				cell = '@';
-			} else {
-				cell = '%';
-				// color = "";
-				strcpy(color, "\x1B[38;2;60;60;60m");
-			}
+		printf("========================== %d ==========================\n", today->tm_year + 1900 - yc);
+		for (int i = 0; i < 7; i++) {
+			for (int j = 0; j < 53; j++) {
 
-			if (j == 0) 
-				switch (i) {
-					case 0: printf("Mo | "); break;
-					case 1: printf("Tu | "); break;
-					case 2: printf("Wd | "); break;
-					case 3: printf("Th | "); break;
-					case 4: printf("Fr | "); break;
-					case 5: printf("Sa | "); break;
-					case 6: printf("Su | "); break;
+				char color[30] = {0};
+				char cell = ' ';
+				int day_index = (i + j) + (j * 6);
+
+				struct tm cur_day = (struct tm) {
+					.tm_year = today->tm_year - yc,
+					.tm_yday = day_index - year_starts[yc] + 1,
+				};
+
+				// int x = 0; // WTF HAPPENED 
+				int x = date_check_if_exists(header, &cur_day);
+				// if (int x = date_check_if_exists(header, &cur_day)) { // this compiled just fine under c99 flag before btw
+				if (x) {
+					heatmap_cell_color(color, header->dates[x - 1].total_time, highest_time);
+					cell = '@';
+				} else {
+					cell = '%';
+					// color = "";
+					strcpy(color, "\x1B[38;2;60;60;60m");
 				}
 
-			if (day_index + 1 < year_starts) printf(" ");
-			else if (day_index + 2 > year_ends) printf(" ");
-			else printf("%s%c%s", color, cell, reset);
+				if (j == 0) 
+					switch (i) {
+						case 0: printf("Mo | "); break;
+						case 1: printf("Tu | "); break;
+						case 2: printf("Wd | "); break;
+						case 3: printf("Th | "); break;
+						case 4: printf("Fr | "); break;
+						case 5: printf("Sa | "); break;
+						case 6: printf("Su | "); break;
+					}
 
-			// else printf("[%03d]", day_index);
+				if (day_index + 1 < year_starts[yc]) printf(" ");
+				else if (day_index + 2 > year_ends[yc]) printf(" ");
+				else printf("%s%c%s", color, cell, reset);
 
-			// if (day_index + 1 < year_starts) printf("[   ]");
-			// else if (day_index + 2 > year_ends) printf("[   ]");
-			// else printf("[%03d]", day_index - year_starts + 2);
+				// if (day_index + 1 < year_starts[yc]) printf("[   ]"); // debug
+				// else if (day_index + 2 > year_ends[yc]) printf("[   ]"); // debug
+				// else printf("[%03d]", day_index - year_starts[yc] + 2); // debug
 
-			// printf("[%03d]", day_index);
+			}
+			printf("\n");
 		}
-		printf("\n");
+
+		if (yc + 1 < max) printf("\n");
 	}
 	// printf("ああああああああああああああああああああああああああああああああ\n");
 	printf("%s Current streak: %d%s\n", "\x1b[48;2;100;100;100m", header->c_streak, reset);
@@ -655,24 +667,32 @@ int32_t main (int32_t argc, char *argv[])
 	if (editor == NULL) { puts("JT_EDITOR is not set."); return 1; }
 	FILE *f = fopen(fpath, "r");
 	if (f == NULL) { kys("db file wasn't found."); };
-	char editor_command[256];
+	char editor_command[512];
+	char cat_command[512];
 	sprintf(editor_command, "%s %s", editor, fpath);
+	sprintf(cat_command, "%s %s", "cat", fpath);
 
 	database_read(&header, f);
 	streak_calc(&header);
 
-	int arg = 10;
+	// int arg = 10;
+	int arg = 0;
 	if (argc > 2) { arg = atol(argv[2]); }
 	if (arg < 0) { kys("arg less than 0"); }
 
 	if (argc > 1) {
 		if (!strcmp(argv[1], "e")) { system(editor_command); }
-		else if (!strcmp(argv[1], "g")) { print_graph(&header, arg); }
+		if (!strcmp(argv[1], "c")) { system(cat_command); }
+		else if (!strcmp(argv[1], "g")) {
+			if (argc <= 2) arg = 10;
+			print_graph(&header, arg);
+		}
 		// else if (!strcmp(argv[1], "a")) { print_all_data(&header, arg); }
 		else if (!strcmp(argv[1], "a")) { print_all_data(&header); }
 		else if (!strcmp(argv[1], "q")) { puts("query | TBD"); } // TBD
 		else if (!strcmp(argv[1], "i")) { print_quick_info(&header); }
-		else if (!strcmp(argv[1], "h")) { print_heatmap(&header); }
+		// else if (!strcmp(argv[1], "h")) { print_heatmap(&header); }
+		else if (!strcmp(argv[1], "h")) { print_heatmap(&header, arg); }
 		else if (!strcmp(argv[1], "H")) { puts(help); }
 		else { puts("option not found."); }
 	} else { print_graph(&header, 10); }
